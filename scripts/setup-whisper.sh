@@ -16,7 +16,8 @@ if [ "$(git -C "$source" describe --tags --exact-match HEAD)" != "v1.8.4" ]; the
     exit 1
 fi
 cmake -S "$source" -B "$source/build" -DCMAKE_BUILD_TYPE=Release \
-    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF
+    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF \
+    -DGGML_METAL=OFF
 cmake --build "$source/build" --target whisper-cli --parallel 4
 
 if [ ! -s "$model" ]; then
