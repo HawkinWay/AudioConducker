@@ -52,13 +52,12 @@ void DuckingEngine::process(std::optional<StreamId> focusStream, float deltaTime
 }
 
 void DuckingEngine::shutDown(){
-    spdlog::info("xxxxx SHUT DOWN called xxxxx");
-    
     for(const auto& [id, state] : states_){
         backend_.setVolume(id, state.originalVolume);
     }
 
     states_.clear();
+    sinceLastActive_ = std::numeric_limits<float>::max();
 }
 
 void DuckingEngine::updateDucking(std::optional<StreamId> focusStream, const std::vector<AudioStream>& streams, float deltaTime){

@@ -1,15 +1,21 @@
 #include "AudioConducker/cli/CLI.h"
 
 #include <iostream>
-#include <iomanip>
-#include <vector>
 #include <unordered_set>
 #include <string>
+#include <string_view>
 #include <stdexcept>
 
 namespace AudioConducker{
 
-CLI::CLI(int argc, char* argv[]/*, IAudioBackend& backend*/): argc_(argc), argv_(argv)/*, monitor_(backend)*/{ }
+CLI::CLI(int argc, char* argv[]): argc_(argc), argv_(argv){}
+
+void CLI::selectMode(Mode mode){
+    if(mode_ != Mode::Legacy){
+        throw std::runtime_error("Choose one of --interactive, --voice or --voice-file");
+    }
+    mode_ = mode;
+}
 
 bool CLI::parse(ConfigManager& config){
 
@@ -25,12 +31,27 @@ bool CLI::parse(ConfigManager& config){
             return false;
         }
         else if(arg == "--nodes" || arg == "-n"){
-            // printNodes();
-            // return false;
             isShowNodes_ = true;
         }
         else if(arg == "--watch-nodes" || arg == "-w"){
             isWatchNodes_ = true;
+        }
+        else if(arg == "--demo"){
+            demo_ = true;
+        }
+        else if(arg == "--interactive"){
+            selectMode(Mode::Interactive);
+        }
+        else if(arg == "--voice"){
+            selectMode(Mode::Voice);
+        }
+        else if(arg == "--voice-file"){
+            selectMode(Mode::VoiceFile);
+            if(i + 1 >= argc_ || std::string_view(argv_[i + 1]).empty() ||
+               std::string_view(argv_[i + 1]).starts_with("--")){
+                throw std::runtime_error("--voice-file requires a WAV path");
+            }
+            voiceFile_ = argv_[++i];
         }
         else if(arg == "--focus" || arg == "-f"){
             if(i + 1 >= argc_){
@@ -119,6 +140,9 @@ bool CLI::parse(ConfigManager& config){
         }
     }
 
+    if(demo_ && mode_ == Mode::Legacy){
+        mode_ = Mode::Interactive;
+    }
     return true;
 }
 
@@ -140,6 +164,10 @@ void CLI::printHelp(){
         << "  -l, --log <level>       Set log level: trace/debug/info/warn/error\n"
         << "  -n, --nodes             Show all valid nodes\n"
         << "  -w, --watch-nodes       Watch for nodes change\n\n"
+        << "  --interactive           Read Chinese or English text commands\n"
+        << "  --voice                 Record five seconds on Enter; run local Whisper\n"
+        << "  --voice-file <wav>      Recognize one local WAV file (up to 30 seconds)\n"
+        << "  --demo                  Use simulated audio streams (defaults to text mode)\n\n"
         << "Example:\n"
         << "  audioconducker --focus Firefox --duck 80\n"
         << "  audioconducker -f Firefox -d 60 -a 60 -r 500 -h 300\n"
@@ -150,35 +178,6 @@ void CLI::printHelp(){
 void CLI::printVersion(){
     std::cout << "AudioConducker v0.1.0\n";
 }
-
-// void CLI::printNodes(){
-//     std::cout << std::string(55, '=') << " Nodes " << std::string(55, '=') << '\n';
-
-//     std::cout 
-//             << std::left 
-//             << std::setw(8)  << "ID" 
-//             << std::setw(30) << "Name" 
-//             << std::setw(30) << "Application" 
-//             << std::setw(30) << "Media Class" 
-//             << std::setw(20) << "Media Name" << '\n';
-//     std::cout << std::string(116, '-') << '\n';
-    
-    
-//     monitor_.update();
-    
-//     std::vector<AudioStream> streams = monitor_.getActiveStreams();
-//     for(const auto& stream : streams){
-//         std::cout 
-//                 << std::left 
-//                 << std::setw(8) << stream.id 
-//                 << std::setw(30) << stream.name 
-//                 << std::setw(30) << stream.application 
-//                 << std::setw(30) << stream.mediaClass 
-//                 << std::setw(20) << stream.mediaName << '\n';
-//     }
-
-//     std::cout << std::string(116, '=') << '\n';
-// }
 
 bool CLI::isShowNodes() const{
     return isShowNodes_;

@@ -11,6 +11,9 @@ PipeWireStream::PipeWireStream(PipeWireContext& context, StreamId id, ActivityCa
                                     PW_KEY_MEDIA_CATEGORY, "Capture",
                                     PW_KEY_MEDIA_ROLE, "Music",
                                     PW_KEY_NODE_NAME, "AudioConducker-monitor",
+                                    "node.dont-fallback", "true",
+                                    "node.dont-move", "true",
+                                    PW_KEY_NODE_DONT_RECONNECT, "true",
                                     nullptr
                                 );
 
@@ -33,7 +36,10 @@ PipeWireStream::~PipeWireStream(){
 }
 
 void PipeWireStream::connect(StreamId id){
-    
+    if (!stream_) {
+        spdlog::warn("Unable to create capture stream for node {}", id);
+        return;
+    }
     const struct spa_pod *params[1];
     uint32_t n_params = 0; 
     uint8_t buffer[1024];
@@ -52,8 +58,7 @@ void PipeWireStream::connect(StreamId id){
         id, 
         static_cast<pw_stream_flags>(
             PW_STREAM_FLAG_AUTOCONNECT | 
-            PW_STREAM_FLAG_MAP_BUFFERS |
-            PW_STREAM_FLAG_RT_PROCESS
+            PW_STREAM_FLAG_MAP_BUFFERS
         ),
         params,
         n_params
@@ -79,19 +84,23 @@ void PipeWireStream::process(){
     struct pw_buffer* pw_buff;
     struct spa_buffer* spa_buff;
     float *samples;
-    uint32_t n_channels, n_samples;
+    uint32_t n_samples;
 
     if((pw_buff = pw_stream_dequeue_buffer(stream_)) == nullptr){
         std::cerr << "No buffer available\n";
         return;
     }
     spa_buff = pw_buff->buffer;
-    if((samples = static_cast<float*>(spa_buff->datas[0].data)) == nullptr){
+    if (spa_buff->n_datas == 0 || !spa_buff->datas[0].data || !spa_buff->datas[0].chunk ||
+        spa_buff->datas[0].maxsize == 0) {
+        pw_stream_queue_buffer(stream_, pw_buff);
         return;
     }
 
-    n_channels = format_.info.raw.channels;
-    n_samples = spa_buff->datas[0].chunk->size / sizeof(float);
+    const auto& data = spa_buff->datas[0];
+    const auto offset = data.chunk->offset % data.maxsize;
+    samples = reinterpret_cast<float*>(static_cast<char*>(data.data) + offset);
+    n_samples = std::min(data.chunk->size, data.maxsize - offset) / sizeof(float);
 
     bool active = detector_.process(samples, n_samples);
 
@@ -121,6 +130,12 @@ void PipeWireStream::process(){
 
 void PipeWireStream::on_state_changed(void *data, pw_stream_state old, pw_stream_state state, const char *error){
     spdlog::trace("Stream state: {}", pw_stream_state_as_string(state));
+
+    auto* monitor = static_cast<PipeWireStream*>(data);
+    if (state != PW_STREAM_STATE_STREAMING && monitor->lastActive_) {
+        monitor->lastActive_ = false;
+        if (monitor->activityCallback_) monitor->activityCallback_(monitor->id_, false);
+    }
 
     if (error)
         std::cerr << "Error: " << error << '\n';

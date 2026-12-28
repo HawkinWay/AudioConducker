@@ -52,7 +52,8 @@ void PipeWireBackend::setVolume(StreamId id, float volume){
     };
 
 
-    int result = pw_loop_invoke(pw_main_loop_get_loop(context_.getMainLoop()), do_set_volume, 0, &data, sizeof(data), 1, nullptr);
+    const int result = pw_loop_invoke(pw_main_loop_get_loop(context_.getMainLoop()), do_set_volume, 0, &data, sizeof(data), true, nullptr);
+    if (result < 0) spdlog::warn("Failed to dispatch volume request for node {}: {}", id, result);
 
 }
 
@@ -72,16 +73,27 @@ void PipeWireBackend::setVolumeInternal(StreamId id, float volume){
     
     uint8_t buffer[1024];
     struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-    float volumes[2] = {volume, volume};
+    auto channels = 2u;
+    {
+        std::lock_guard lock(streamMutex_);
+        if (const auto stream = streams_.find(id); stream != streams_.end()) {
+            channels = stream->second.channelCount;
+        }
+    }
+    const std::vector<float> volumes(channels, volume);
     const struct spa_pod* param = reinterpret_cast<const struct spa_pod*>(
         spa_pod_builder_add_object(
             &builder, 
             SPA_TYPE_OBJECT_Props, 
             SPA_PARAM_Props, 
             SPA_PROP_channelVolumes, 
-            SPA_POD_Array(sizeof(float), SPA_TYPE_Float, 2, volumes)
+            SPA_POD_Array(sizeof(float), SPA_TYPE_Float, channels, volumes.data())
         )
     );
+    if (!param) {
+        spdlog::warn("Unable to build volume parameter for node {}", id);
+        return;
+    }
     int result = pw_node_set_param(node, SPA_PARAM_Props, 0, param);
     if(result < 0){
         std::cerr << "Failed to set volume: " << result << '\n';
@@ -116,7 +128,10 @@ int PipeWireBackend::do_shutdown(struct spa_loop *loop, bool async, uint32_t seq
     }
 
     self->nodes_.clear();
-    self->streams_.clear();
+    {
+        std::lock_guard lock(self->streamMutex_);
+        self->streams_.clear();
+    }
 
     self->observer_.reset();
 
@@ -125,27 +140,6 @@ int PipeWireBackend::do_shutdown(struct spa_loop *loop, bool async, uint32_t seq
     return 0;
 }
 
-
-void PipeWireBackend::queryVolume(StreamId id){
-    struct QueryVolumeData data = {
-        .self = this,
-        .id = id
-    };
-
-    pw_loop_invoke(pw_main_loop_get_loop(context_.getMainLoop()), do_query_volume, 0, &data, sizeof(data), 0, nullptr);
-}
-
-int PipeWireBackend::do_query_volume(struct spa_loop *loop, bool async, uint32_t seq, const void *data, size_t size, void *user_data){
-    const auto* qd = static_cast<const QueryVolumeData*>(data);
-
-    auto it = qd->self->nodes_.find(qd->id);
-    if(it == qd->self->nodes_.end())
-        return 0;
-
-    pw_node_enum_params(it->second, 0, SPA_PARAM_Props, 0, 1, nullptr);
-
-    return 0;
-}
 
 void PipeWireBackend::onNodeParam(void *data, int seq, uint32_t id, uint32_t index, uint32_t next, const struct spa_pod *param){
     auto* nodeData = static_cast<NodeData*>(data);
@@ -193,7 +187,7 @@ void PipeWireBackend::onNodeInfo(void *data, const struct pw_node_info *info){
 
 
 void PipeWireBackend::handleNodeProps(StreamId streamId, uint32_t id, const spa_pod* param){
-     if (!spa_pod_is_object(param)) {
+     if (id != SPA_PARAM_Props || !param || !spa_pod_is_object(param)) {
         return;
     }
 
@@ -232,7 +226,10 @@ void PipeWireBackend::handleNodeProps(StreamId streamId, uint32_t id, const spa_
 
         std::lock_guard<std::mutex> lock(streamMutex_);
         auto it = streams_.find(streamId);
-        if(it != streams_.end())    it->second.volume = average;
+        if (it != streams_.end()) {
+            it->second.volume = average;
+            it->second.channelCount = count;
+        }
 
         spdlog::trace(
             "Node {} volume = {}",
@@ -284,7 +281,10 @@ void PipeWireBackend::onNodeAdded(StreamId id){
 
     node_data_[id] = std::move(nodeData);
 
-    queryVolume(id);
+    uint32_t params[] = {SPA_PARAM_Props};
+    const auto subscribed = pw_node_subscribe_params(node, params, 1);
+    if (subscribed < 0) spdlog::warn("Unable to subscribe to volume for node {}: {}", id, subscribed);
+    pw_node_enum_params(node, 0, SPA_PARAM_Props, 0, 1, nullptr);
 
     auto monitor = std::make_unique<PipeWireStream>(
         context_,
@@ -325,6 +325,7 @@ void PipeWireBackend::onNodeRemoved(StreamId id){
 }
 
 void PipeWireBackend::onActivityChanged(StreamId id, bool active){
+    std::lock_guard lock(streamMutex_);
     auto it = streams_.find(id);
     if(it == streams_.end())    return;
 

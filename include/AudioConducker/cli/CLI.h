@@ -1,32 +1,38 @@
 #pragma once
 
 #include "AudioConducker/core/ConfigManager.h"
-#include "AudioConducker/core/AudioMonitor.h"
-
 #include <string>
 
 namespace AudioConducker{
 
 class CLI{
 public:
-    CLI(int argc, char* argv[]/*, IAudioBackend& backend*/);
+    enum class Mode { Legacy, Interactive, Voice, VoiceFile };
+
+    CLI(int argc, char* argv[]);
 
     bool parse(ConfigManager& config);
 
     static void printHelp();
     static void printVersion();
-    // void printNodes();
     bool isShowNodes() const;
     bool isWatchingNodes() const;
+    bool isDemo() const { return demo_; }
+    Mode mode() const { return mode_; }
+    const std::string& voiceFile() const { return voiceFile_; }
 
 private:
+    void selectMode(Mode mode);
+
     int argc_;
     char** argv_;
 
     bool isShowNodes_{false};
     bool isWatchNodes_{false};
 
-    // AudioMonitor monitor_;
+    bool demo_{false};
+    Mode mode_{Mode::Legacy};
+    std::string voiceFile_;
 };
 
 } // namespace AudioConducker
