@@ -1,4 +1,4 @@
-name: CI Linux
+name: CI
 
 # events triggered
 on:
@@ -40,3 +40,20 @@ jobs:
       
       - name: Run tests
         run: ctest --test-dir build/ --output-on-failure
+
+  demo:
+    name: Demo on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build-demo -DCMAKE_BUILD_TYPE=Release -DENABLE_PIPEWIRE=OFF -DBUILD_TESTS=ON
+      - run: cmake --build build-demo --parallel
+      - run: ctest --test-dir build-demo --output-on-failure
+      - name: Run demo CLI
+        run: |
+          output="$(printf 'list\nset volume of Firefox to 30%%\nget volume of Firefox\nquit\n' | ./build-demo/AudioConducker --demo)"
+          printf '%s\n' "$output"
+          [[ "$output" == *"[DEMO]"* && "$output" == *"Firefox (#1)  30%"* ]]

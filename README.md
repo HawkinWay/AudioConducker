@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A cross-platform (**now Linux only**) automatic audio ducking for desktop applications.
+Automatic audio ducking for Linux desktop applications, with a simulated demo on Linux and macOS.
 
 AudioConducker automatically lowers the volume of one application when another application starts playing audio.
 
@@ -194,6 +194,23 @@ Get [instructions](docs/Command_Line.md) for use:
 | `-n, --nodes` | Show available audio nodes |
 | `-v, --version` | Show version information |
 | `-w, --watch-nodes` | Show dynamic node addition/removal events |
+
+---
+
+## Course Demo
+
+Build and run the demo without PipeWire.
+
+```bash
+cmake -S . -B build-demo -DCMAKE_BUILD_TYPE=Release -DENABLE_PIPEWIRE=OFF -DBUILD_TESTS=ON
+cmake --build build-demo --parallel
+ctest --test-dir build-demo --output-on-failure
+./build-demo/AudioConducker --demo --interactive
+```
+
+Try `list`, `get volume of Firefox`, or `把 Firefox 的音量调到百分之三十`. The demo uses simulated streams. In a Linux PipeWire build, run `./build/AudioConducker --interactive` to control desktop audio.
+
+The optional `--voice` and `--voice-file command.wav` modes use FFmpeg and local whisper.cpp. See the [Chinese user guide](docs/course/功能说明书.md) for installation, examples and tested environments, and the [course defense guide](docs/course/答辩准备.md) for a live demo script.
 
 ---
 

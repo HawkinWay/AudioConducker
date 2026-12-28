@@ -23,6 +23,8 @@ target_link_libraries(VolumeSmootherTests PRIVATE AudioConduckerCore GTest::gtes
 add_executable(LatencyBenchmarkTests LatencyBenchmarkTests.cpp)
 target_link_libraries(LatencyBenchmarkTests PRIVATE AudioConduckerCore GTest::gtest_main)
 
+add_executable(CommandTests CommandTests.cpp)
+target_link_libraries(CommandTests PRIVATE AudioConduckerCore GTest::gtest_main)
 
 set(TEST_TARGETS
     ActivityDetectorTests
@@ -30,6 +32,7 @@ set(TEST_TARGETS
     DuckingEngineTests
     VolumeSmootherTests
     LatencyBenchmarkTests
+    CommandTests
 )
 
 if(BUILD_PIPEWIRE_TESTS)

@@ -62,17 +62,8 @@ private:
 		std::string mediaName;
 	};
 
-	struct QueryVolumeData {
-        PipeWireBackend* self;
-        StreamId id;
-    };
-
     static int do_shutdown(struct spa_loop *loop, bool async, uint32_t seq, const void *data, size_t size, void *user_data);
 
-	void queryVolume(StreamId id);
-	
-	static int do_query_volume(struct spa_loop *loop, bool async, uint32_t seq, const void *data, size_t size, void *user_data);
-	
 	static void onNodeParam(void *data, int seq, uint32_t id, uint32_t index, uint32_t next, const struct spa_pod *param);
 
 	static void onNodeInfo(void *data, const struct pw_node_info *info);
