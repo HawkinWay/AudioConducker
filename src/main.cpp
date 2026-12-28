@@ -7,6 +7,7 @@
 #include "AudioConducker/platform/pipewire/PipeWireBackend.h"
 #endif
 
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -25,10 +26,11 @@ namespace {
 using namespace AudioConducker;
 using namespace std::chrono_literals;
 
-volatile std::sig_atomic_t interrupted = 0;
+static_assert(std::atomic<bool>::is_always_lock_free);
+std::atomic<bool> interrupted{false};
 
 void signalHandler(int) {
-    interrupted = 1;
+    interrupted.store(true, std::memory_order_relaxed);
 }
 
 class TerminalInput {
